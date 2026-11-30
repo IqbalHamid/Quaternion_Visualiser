@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quaternion Sandwich Product Visualizer (p' = q p q⁻¹)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- OrbitControls for Three.js r128 -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono for crisp mathematical typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-void: #0b0e14;
+      --bg-panel: #111621;
+      --bg-card: #171e2e;
+      --border-subtle: #263147;
+      --accent-blue: #58c4dd;
+      --accent-gold: #f59e0b;
+      --accent-teal: #2dd4bf;
+      --accent-magenta: #f43f5e;
+      --accent-green: #4ade80;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-void);
+      color: #e2e8f0;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    .font-math {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #58c4dd;
+      cursor: pointer;
+      border: 2px solid #0b0e14;
+      box-shadow: 0 0 8px rgba(88, 196, 221, 0.6);
+      transition: transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0e14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #263147;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #384869;
+    }
+
+    /* 3D Overlay Floating Labels */
+    .label-3d {
+      position: absolute;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(11, 14, 20, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(4px);
+      white-space: nowrap;
+      transition: opacity 0.15s ease;
+      z-index: 10;
+    }
+
+    .glow-card {
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:h-screen lg:overflow-hidden">
+
+  <!-- Top Header Bar -->
+  <header class="bg-[#0e131d] border-b border-[#263147] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-20 shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#58c4dd] to-[#3b82f6] flex items-center justify-center text-[#0b0e14] font-bold font-math text-base shadow-lg shadow-cyan-500/20">
+        q·q⁻¹
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-2">
+          Quaternion Sandwich Product Visualizer
+          <span class="hidden sm:inline-block text-xs font-math px-2 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 border border-cyan-700/50">
+            p′ = q p q⁻¹
+          </span>
+        </h1>
+        <p class="text-[11px] text-slate-400">3D Stereographic Intuition of 4D Quaternion Conjugation (3Blue1Brown Style)</p>
+      </div>
+    </div>
+
+    <!-- Quick Presets -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="text-[11px] text-slate-400 mr-1 hidden md:inline">Presets:</span>
+      <button onclick="applyPreset('3b1b')" class="px-2.5 py-1 text-xs rounded-lg bg-[#171e2e] hover:bg-[#232e47] text-cyan-300 border border-cyan-800/60 transition">
+        3B1B Classic (120° around 1,1,1)
+      </button>
+      <button onclick="applyPreset('z90')" class="px-2.5 py-1 text-xs rounded-lg bg-[#171e2e] hover:bg-[#232e47] text-slate-200 border border-[#263147] transition">
+        90° around Z (k)
+      </button>
+      <button onclick="applyPreset('x180')" class="px-2.5 py-1 text-xs rounded-lg bg-[#171e2e] hover:bg-[#232e47] text-slate-200 border border-[#263147] transition">
+        180° around X (i)
+      </button>
+      <button onclick="applyPreset('customTilt')" class="px-2.5 py-1 text-xs rounded-lg bg-[#171e2e] hover:bg-[#232e47] text-slate-200 border border-[#263147] transition">
+        240° Tilted Axis
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT SIDEBAR: Controls & Visibility -->
+    <aside class="w-full lg:w-[340px] xl:w-[360px] bg-[#111621] border-b lg:border-b-0 lg:border-r border-[#263147] overflow-y-auto p-3.5 space-y-3.5 shrink-0">
+
+      <!-- 1. Point P (Pure Quaternion p) -->
+      <section class="bg-[#171e2e] border border-[#263147] rounded-xl p-3 glow-card">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+            1. Point P (Pure Quaternion p)
+          </h2>
+          <span class="font-math text-[11px] text-slate-400">w = 0</span>
+        </div>
+        <div class="space-y-2 text-xs">
+          <!-- Px -->
+          <div class="grid grid-cols-12 items-center gap-2">
+            <label class="col-span-3 font-math text-rose-400 font-semibold">pₓ (i):</label>
+            <input id="px-slider" type="range" min="-2.5" max="2.5" step="0.05" value="1.5" class="col-span-6">
+            <input id="px-num" type="number" step="0.1" value="1.5" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-slate-100">
+          </div>
+          <!-- Py -->
+          <div class="grid grid-cols-12 items-center gap-2">
+            <label class="col-span-3 font-math text-emerald-400 font-semibold">pᵧ (j):</label>
+            <input id="py-slider" type="range" min="-2.5" max="2.5" step="0.05" value="0.5" class="col-span-6">
+            <input id="py-num" type="number" step="0.1" value="0.5" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-slate-100">
+          </div>
+          <!-- Pz -->
+          <div class="grid grid-cols-12 items-center gap-2">
+            <label class="col-span-3 font-math text-sky-400 font-semibold">p₂ (k):</label>
+            <input id="pz-slider" type="range" min="-2.5" max="2.5" step="0.05" value="1.0" class="col-span-6">
+            <input id="pz-num" type="number" step="0.1" value="1.0" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-slate-100">
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Rotation Axis u -->
+      <section class="bg-[#171e2e] border border-[#263147] rounded-xl p-3 glow-card">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-purple-400 inline-block"></span>
+            2. Rotation Axis u → û
+          </h2>
+          <button onclick="normalizeAxisInputs()" class="text-[10px] px-2 py-0.5 rounded bg-purple-950/70 hover:bg-purple-900/70 text-purple-300 border border-purple-700/50 transition">
+            Snap to Unit û
+          </button>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <!-- Ux -->
+          <div class="grid grid-cols-12 items-center gap-2">
+            <label class="col-span-3 font-math text-slate-300">uₓ (i):</label>
+            <input id="ux-slider" type="range" min="-2" max="2" step="0.05" value="1.0" class="col-span-6">
+            <input id="ux-num" type="number" step="0.1" value="1.0" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-slate-100">
+          </div>
+          <!-- Uy -->
+          <div class="grid grid-cols-12 items-center gap-2">
+            <label class="col-span-3 font-math text-slate-300">uᵧ (j):</label>
+            <input id="uy-slider" type="range" min="-2" max="2" step="0.05" value="1.0" class="col-span-6">
+            <input id="uy-num" type="number" step="0.1" value="1.0" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-slate-100">
+          </div>
+          <!-- Uz -->
+          <div class="grid grid-cols-12 items-center gap-2">
+            <label class="col-span-3 font-math text-slate-300">u₂ (k):</label>
+            <input id="uz-slider" type="range" min="-2" max="2" step="0.05" value="1.0" class="col-span-6">
+            <input id="uz-num" type="number" step="0.1" value="1.0" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-slate-100">
+          </div>
+        </div>
+
+        <!-- Normalized Unit Vector Readout -->
+        <div class="mt-2.5 pt-2 border-t border-[#263147]/80 flex items-center justify-between text-[11px] font-math">
+          <span class="text-slate-400">Unit û = u/‖u‖:</span>
+          <span id="unit-axis-readout" class="text-purple-300 font-semibold">(0.577, 0.577, 0.577)</span>
+        </div>
+      </section>
+
+      <!-- 3. Rotation Angle θ -->
+      <section class="bg-[#171e2e] border border-[#263147] rounded-xl p-3 glow-card">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>
+            3. Rotation Angle θ
+          </h2>
+          <span id="angle-rad-readout" class="font-math text-[11px] text-cyan-300">2.094 rad (2π/3)</span>
+        </div>
+
+        <div class="grid grid-cols-12 items-center gap-2 text-xs">
+          <label class="col-span-2 font-math text-cyan-300 font-bold">θ (°):</label>
+          <input id="theta-slider" type="range" min="-360" max="360" step="1" value="120" class="col-span-7">
+          <input id="theta-num" type="number" min="-360" max="360" step="1" value="120" class="col-span-3 bg-[#0b0e14] border border-[#263147] rounded-md px-1.5 py-0.5 font-math text-right text-cyan-300 font-bold">
+        </div>
+
+        <div class="mt-2 flex items-center justify-between text-[11px] font-math text-slate-400 bg-[#0b0e14]/70 px-2.5 py-1.5 rounded-lg border border-[#263147]/70">
+          <span>Half-angle θ/2: <strong id="half-angle-deg" class="text-slate-200">60.0°</strong></span>
+          <span>cos(θ/2)=<strong id="cos-half" class="text-teal-300">0.500</strong></span>
+          <span>sin(θ/2)=<strong id="sin-half" class="text-cyan-300">0.866</strong></span>
+        </div>
+      </section>
+
+      <!-- 4. Scene Visibility Toggles -->
+      <section class="bg-[#171e2e] border border-[#263147] rounded-xl p-3 glow-card">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Scene Layers & Overlays</h2>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
+            <input id="toggle-sphere" type="checkbox" checked class="accent-cyan-400 rounded">
+            <span>Unit Sphere</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
+            <input id="toggle-arc" type="checkbox" checked class="accent-cyan-400 rounded">
+            <span>Rotation Arc/Cone</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
+            <input id="toggle-quats" type="checkbox" checked class="accent-cyan-400 rounded">
+            <span id="toggle-quats-label">Im(q) & Im(q*)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
+            <input id="toggle-labels" type="checkbox" checked class="accent-cyan-400 rounded">
+            <span>3D Badges</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white col-span-2">
+            <input id="toggle-ghosts" type="checkbox" checked class="accent-cyan-400 rounded">
+            <span>Intermediate Step Ghosts (q·p & p·q⁻¹)</span>
+          </label>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- CENTER 3D VIEWPORT + BOTTOM ANIMATION BAR -->
+    <main class="flex-1 flex flex-col relative min-h-[420px] lg:min-h-0 bg-[#0b0e14]">
+
+      <!-- Top Floating Legend & 3D Basis Slice Toggle inside 3D Canvas -->
+      <div class="absolute top-3 left-3 z-10 flex flex-col gap-2 max-w-[88%]">
+        <!-- 3D Basis Slice Segmented Control -->
+        <div class="pointer-events-auto inline-flex flex-wrap items-center gap-1 bg-[#111621]/95 border border-[#263147] p-1 rounded-xl shadow-lg backdrop-blur">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2">3D Slice:</span>
+          <button id="slice-ijk" onclick="setBasisSlice('ijk')" class="px-2 py-1 rounded-lg text-[11px] font-math font-semibold bg-cyan-950 text-cyan-300 border border-cyan-700/60 transition">
+            (i, j, k)
+          </button>
+          <button id="slice-wij" onclick="setBasisSlice('wij')" class="px-2 py-1 rounded-lg text-[11px] font-math font-semibold text-slate-400 hover:text-amber-300 transition">
+            (w, i, j)
+          </button>
+          <button id="slice-wik" onclick="setBasisSlice('wik')" class="px-2 py-1 rounded-lg text-[11px] font-math font-semibold text-slate-400 hover:text-amber-300 transition">
+            (w, i, k)
+          </button>
+          <button id="slice-wjk" onclick="setBasisSlice('wjk')" class="px-2 py-1 rounded-lg text-[11px] font-math font-semibold text-slate-400 hover:text-amber-300 transition">
+            (w, j, k)
+          </button>
+        </div>
+
+        <!-- Vector Color Legend -->
+        <div class="pointer-events-none flex flex-wrap gap-1.5">
+          <span class="px-2 py-0.5 rounded-md bg-[#0b0e14]/85 border border-amber-500/40 text-[11px] font-math text-amber-300 flex items-center gap-1.5 backdrop-blur">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span> p (Original)
+          </span>
+          <span class="px-2 py-0.5 rounded-md bg-[#0b0e14]/85 border border-emerald-500/40 text-[11px] font-math text-emerald-300 flex items-center gap-1.5 backdrop-blur">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> p′ = qpq⁻¹ (Rotated)
+          </span>
+          <span id="legend-q-pill" class="px-2 py-0.5 rounded-md bg-[#0b0e14]/85 border border-teal-500/40 text-[11px] font-math text-teal-300 flex items-center gap-1.5 backdrop-blur">
+            <span class="w-2 h-2 rounded-full bg-teal-400"></span> Im(q) = sin(θ/2)û
+          </span>
+          <span id="legend-qc-pill" class="px-2 py-0.5 rounded-md bg-[#0b0e14]/85 border border-rose-500/40 text-[11px] font-math text-rose-300 flex items-center gap-1.5 backdrop-blur">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span> Im(q*) = −sin(θ/2)û
+          </span>
+        </div>
+
+        <!-- Slice Projection Status Note -->
+        <div id="slice-status-note" class="pointer-events-none text-[11px] font-math text-slate-300 bg-[#0b0e14]/85 border border-[#263147]/90 px-2.5 py-1 rounded-lg backdrop-blur w-fit">
+          Standard 3D Imaginary Space Span(i, j, k) — Real scalar w is collapsed.
+        </div>
+      </div>
+
+      <!-- Camera Reset Button -->
+      <button onclick="resetCamera()" title="Reset 3D Camera View" class="absolute top-3 right-3 z-10 px-2.5 py-1.5 rounded-lg bg-[#171e2e]/90 hover:bg-[#232e47] border border-[#263147] text-xs text-slate-300 hover:text-white backdrop-blur transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        <span class="hidden sm:inline">Reset View</span>
+      </button>
+
+      <!-- Three.js Canvas Container -->
+      <div id="canvas-container" class="flex-1 w-full h-full relative overflow-hidden cursor-grab active:cursor-grabbing">
+        <!-- Dynamic 3D Projected Labels Layer -->
+        <div id="labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+      </div>
+
+      <!-- Bottom Animation Timeline & Mode Bar -->
+      <div class="bg-[#111621] border-t border-[#263147] p-3 z-20 shrink-0">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+
+          <!-- Play / Pause / Reset + Scrubber -->
+          <div class="flex items-center gap-2.5 flex-1">
+            <button id="btn-play" onclick="togglePlay()" class="px-3.5 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#0b0e14] font-bold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-500/20 transition shrink-0">
+              <span id="play-icon">▶</span>
+              <span id="play-text">Animate</span>
+            </button>
+            <button onclick="resetAnimation()" class="px-2.5 py-1.5 rounded-lg bg-[#171e2e] hover:bg-[#232e47] border border-[#263147] text-slate-300 text-xs transition shrink-0">
+              Reset
+            </button>
+
+            <div class="flex-1 flex items-center gap-2 min-w-[140px]">
+              <span class="text-[11px] font-math text-slate-400 shrink-0">t:</span>
+              <input id="timeline-slider" type="range" min="0" max="1" step="0.005" value="1" class="w-full">
+              <span id="timeline-val" class="text-xs font-math text-cyan-300 w-10 text-right shrink-0">1.00</span>
+            </div>
+          </div>
+
+          <!-- Animation Mode Selector -->
+          <div class="flex flex-wrap items-center gap-1.5 bg-[#0b0e14] p-1 rounded-xl border border-[#263147]">
+            <button id="mode-continuous" onclick="setAnimMode('continuous')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-950 text-cyan-300 border border-cyan-700/60 transition">
+              a) Continuous Sandwich q(t) p q(t)⁻¹
+            </button>
+            <button id="mode-twostep" onclick="setAnimMode('twostep')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+              b) Two-Step Half-Angle (q·p → (q·p)·q⁻¹)
+            </button>
+          </div>
+        </div>
+
+        <!-- Contextual Step Status Banner -->
+        <div id="anim-status-banner" class="mt-2 text-[11px] font-math text-slate-300 bg-[#171e2e]/90 border border-[#263147] rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span id="anim-step-desc">Showing full rotation θ = 120.0° around û via p′ = q p q⁻¹.</span>
+          <span id="anim-scalar-leak" class="text-teal-300">Scalar w-component of result: 0.000 (Pure 3D Vector)</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: Explicit Quaternion & Sandwich Product Mathematical Readout -->
+    <aside class="w-full lg:w-[370px] xl:w-[400px] bg-[#111621] border-t lg:border-t-0 lg:border-l border-[#263147] overflow-y-auto p-3.5 space-y-3 shrink-0">
+
+      <!-- Active Quaternion q Card -->
+      <div class="bg-[#171e2e] border border-teal-500/40 rounded-xl p-3 glow-card">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
+            Unit Quaternion q <span id="q-time-badge" class="text-[10px] font-normal px-1.5 py-0.2 rounded bg-teal-950 text-teal-300 border border-teal-700/50">at θ</span>
+          </h3>
+          <span class="font-math text-[11px] text-slate-400">‖q‖ = <span id="q-norm">1.000</span></span>
+        </div>
+        <p class="text-[11px] text-slate-400 mb-2 font-math">q = cos(θ/2) + sin(θ/2)(ûₓi + ûᵧj + û₂k)</p>
+
+        <!-- 4D Tuple Box -->
+        <div class="grid grid-cols-4 gap-1.5 text-center font-math text-xs mb-2">
+          <div class="bg-[#0b0e14] border border-teal-800/50 rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">w (Re)</div>
+            <div id="q-w" class="text-teal-300 font-bold">0.500</div>
+          </div>
+          <div class="bg-[#0b0e14] border border-[#263147] rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">x (i)</div>
+            <div id="q-x" class="text-slate-100 font-semibold">0.500</div>
+          </div>
+          <div class="bg-[#0b0e14] border border-[#263147] rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">y (j)</div>
+            <div id="q-y" class="text-slate-100 font-semibold">0.500</div>
+          </div>
+          <div class="bg-[#0b0e14] border border-[#263147] rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">z (k)</div>
+            <div id="q-z" class="text-slate-100 font-semibold">0.500</div>
+          </div>
+        </div>
+        <div id="q-alg" class="font-math text-[11px] text-teal-200 bg-[#0b0e14] px-2.5 py-1.5 rounded-lg border border-[#263147] overflow-x-auto whitespace-nowrap">
+          0.500 + 0.500i + 0.500j + 0.500k
+        </div>
+      </div>
+
+      <!-- Conjugate / Inverse Quaternion q* = q^-1 Card -->
+      <div class="bg-[#171e2e] border border-rose-500/40 rounded-xl p-3 glow-card">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+            Conjugate / Inverse q* = q⁻¹
+          </h3>
+          <span class="font-math text-[11px] text-slate-400">q·q* = 1</span>
+        </div>
+        <p class="text-[11px] text-slate-400 mb-2 font-math">q* = cos(θ/2) − sin(θ/2)(ûₓi + ûᵧj + û₂k)</p>
+
+        <div class="grid grid-cols-4 gap-1.5 text-center font-math text-xs mb-2">
+          <div class="bg-[#0b0e14] border border-rose-800/50 rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">w (Re)</div>
+            <div id="qc-w" class="text-rose-300 font-bold">0.500</div>
+          </div>
+          <div class="bg-[#0b0e14] border border-[#263147] rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">−x (i)</div>
+            <div id="qc-x" class="text-slate-100 font-semibold">-0.500</div>
+          </div>
+          <div class="bg-[#0b0e14] border border-[#263147] rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">−y (j)</div>
+            <div id="qc-y" class="text-slate-100 font-semibold">-0.500</div>
+          </div>
+          <div class="bg-[#0b0e14] border border-[#263147] rounded-lg p-1.5">
+            <div class="text-[10px] text-slate-400">−z (k)</div>
+            <div id="qc-z" class="text-slate-100 font-semibold">-0.500</div>
+          </div>
+        </div>
+        <div id="qc-alg" class="font-math text-[11px] text-rose-200 bg-[#0b0e14] px-2.5 py-1.5 rounded-lg border border-[#263147] overflow-x-auto whitespace-nowrap">
+          0.500 − 0.500i − 0.500j − 0.500k
+        </div>
+      </div>
+
+      <!-- Pure Input p & Rotated Output p' = q p q^-1 -->
+      <div class="bg-[#171e2e] border border-[#263147] rounded-xl p-3 glow-card space-y-2.5">
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-amber-400 uppercase tracking-wider">Input Pure Quaternion p</span>
+            <span class="font-math text-[11px] text-slate-400">‖p‖ = <span id="p-norm">1.871</span></span>
+          </div>
+          <div id="p-alg" class="font-math text-[11px] text-amber-200 bg-[#0b0e14] px-2.5 py-1.5 rounded-lg border border-amber-500/30">
+            0.000 + 1.500i + 0.500j + 1.000k
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-bold text-emerald-400 uppercase tracking-wider">Rotated Result p′ = q p q⁻¹</span>
+            <span class="font-math text-[11px] text-slate-400">‖p′‖ = <span id="pprime-norm">1.871</span></span>
+          </div>
+          <div id="pprime-alg" class="font-math text-[11px] text-emerald-300 font-semibold bg-[#0b0e14] px-2.5 py-1.5 rounded-lg border border-emerald-500/40">
+            0.000 + 1.000i + 1.500j + 0.500k
+          </div>
+        </div>
+      </div>
+
+      <!-- Intermediate Half-Rotation Products (4D Scalar Leakage Intuition) -->
+      <div class="bg-[#171e2e] border border-indigo-500/35 rounded-xl p-3 glow-card">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300 mb-1">
+          Why Both Sides? (4D Scalar Leakage)
+        </h3>
+        <p class="text-[11px] text-slate-400 leading-relaxed mb-2">
+          Multiplying on one side alone (<span class="font-math text-indigo-300">q·p</span>) rotates by <span class="font-math">θ/2</span> in 3D <em>plus</em> tilts into the 4th scalar dimension (<span class="font-math text-amber-300">w ≠ 0</span>). Right-multiplying by <span class="font-math text-rose-300">q⁻¹</span> adds the second <span class="font-math">θ/2</span> rotation and cancels <span class="font-math">w</span> back to <span class="font-math">0</span>!
+        </p>
+
+        <div class="space-y-1.5 font-math text-[11px]">
+          <div class="bg-[#0b0e14] p-2 rounded-lg border border-[#263147]">
+            <div class="text-slate-400 text-[10px] mb-0.5">Left Half-Product: <span class="text-indigo-300 font-semibold">q · p</span> (rotates θ/2 + leaks into w)</div>
+            <div id="qp-alg" class="text-indigo-200 overflow-x-auto whitespace-nowrap">w = -1.500 | 0.500i + 1.250j + 0.250k</div>
+          </div>
+          <div class="bg-[#0b0e14] p-2 rounded-lg border border-[#263147]">
+            <div class="text-slate-400 text-[10px] mb-0.5">Right Half-Product: <span class="text-fuchsia-300 font-semibold">p · q⁻¹</span> (opposite w-leakage)</div>
+            <div id="pqc-alg" class="text-fuchsia-200 overflow-x-auto whitespace-nowrap">w = +1.500 | 1.000i - 0.750j + 1.250k</div>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MATHEMATICAL QUATERNION ENGINE
+    // =========================================================================
+    class Quat {
+      constructor(w = 1, x = 0, y = 0, z = 0) {
+        this.w = w;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+      }
+
+      static fromAxisAngle(ux, uy, uz, thetaRad) {
+        const len = Math.hypot(ux, uy, uz);
+        if (len < 1e-8) return new Quat(1, 0, 0, 0);
+        const nx = ux / len;
+        const ny = uy / len;
+        const nz = uz / len;
+        const half = thetaRad * 0.5;
+        const s = Math.sin(half);
+        return new Quat(Math.cos(half), nx * s, ny * s, nz * s);
+      }
+
+      conjugate() {
+        return new Quat(this.w, -this.x, -this.y, -this.z);
+      }
+
+      norm() {
+        return Math.hypot(this.w, this.x, this.y, this.z);
+      }
+
+      multiply(b) {
+        const a = this;
+        return new Quat(
+          a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+          a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+          a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+          a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+        );
+      }
+
+      // Sandwich product q * p * q^-1 (for unit quaternion q, q^-1 = q*)
+      sandwich(pQuat) {
+        const qInv = this.conjugate();
+        return this.multiply(pQuat).multiply(qInv);
+      }
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      px: 1.5,
+      py: 0.5,
+      pz: 1.0,
+      ux: 1.0,
+      uy: 1.0,
+      uz: 1.0,
+      thetaDeg: 120,
+      animT: 1.0,
+      isPlaying: false,
+      animMode: 'continuous', // 'continuous' | 'twostep'
+      basisSlice: 'ijk',      // 'ijk' | 'wij' | 'wik' | 'wjk'
+      showSphere: true,
+      showArc: true,
+      showQuats: true,
+      showLabels: true,
+      showGhosts: true
+    };
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP (3Blue1Brown Dark Mathematical Aesthetic)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const labelsLayer = document.getElementById('labels-layer');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0e14);
+
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+    // Maps 3 display coordinates (a1, a2, a3) -> Three.js (a1, a3, -a2) so the 3rd axis points vertically up
+    function sliceToThree(a1, a2, a3) {
+      return new THREE.Vector3(a1, a3, -a2);
+    }
+
+    // Projects a 4D quaternion (w, x, y, z) into the currently selected 3D basis slice
+    function quatToSliceVec3(q) {
+      if (state.basisSlice === 'ijk') return sliceToThree(q.x, q.y, q.z);
+      if (state.basisSlice === 'wij') return sliceToThree(q.w, q.x, q.y);
+      if (state.basisSlice === 'wik') return sliceToThree(q.w, q.x, q.z);
+      return sliceToThree(q.w, q.y, q.z); // 'wjk'
+    }
+
+    camera.position.set(3.8, 3.1, 4.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 1.8;
+    controls.maxDistance = 16;
+
+    // Subtle Lighting for 3D depth on cones/spheres
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
+    dirLight.position.set(5, 8, 6);
+    scene.add(dirLight);
+
+    // Subtle Reference Floor Grid
+    const gridHelper = new THREE.GridHelper(6, 12, 0x1e293b, 0x131926);
+    scene.add(gridHelper);
+
+    // Subtle w = 0 Pure-Imaginary Hyperplane Highlight (visible when w is an active axis)
+    const wZeroPlaneGroup = new THREE.Group();
+    const wZeroPlaneMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 4.4),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.045,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    wZeroPlaneMesh.rotation.y = Math.PI / 2; // Lies at x = 0 (which corresponds to a1 = w = 0)
+    const wZeroBorder = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(4.4, 4.4)),
+      new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.22 })
+    );
+    wZeroBorder.rotation.y = Math.PI / 2;
+    wZeroPlaneGroup.add(wZeroPlaneMesh, wZeroBorder);
+    wZeroPlaneGroup.visible = false;
+    scene.add(wZeroPlaneGroup);
+
+    // Translucent Reference Unit Sphere (3B1B Stereographic S² Shell)
+    const sphereGroup = new THREE.Group();
+    const sphereGeo = new THREE.SphereGeometry(1, 36, 24);
+    const sphereMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.07,
+      roughness: 0.2,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const unitSphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
+    sphereGroup.add(unitSphereMesh);
+
+    // Latitude/Longitude Equator Rings on Unit Sphere
+    function createCircleRing(radius, color, opacity, rotX, rotY, rotZ) {
+      const pts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+      const line = new THREE.Line(geo, mat);
+      line.rotation.set(rotX, rotY, rotZ);
+      return line;
+    }
+    sphereGroup.add(createCircleRing(1, 0x58c4dd, 0.28, 0, 0, 0)); // XY equator
+    sphereGroup.add(createCircleRing(1, 0x58c4dd, 0.16, Math.PI / 2, 0, 0)); // XZ meridian
+    sphereGroup.add(createCircleRing(1, 0x58c4dd, 0.16, 0, 0, Math.PI / 2)); // YZ meridian
+    scene.add(sphereGroup);
+
+    // =========================================================================
+    // 4. CUSTOM 3D ARROW & VECTOR HELPERS
+    // =========================================================================
+    function createThickArrow(color, radius = 0.024, headRadius = 0.068, headLength = 0.18, opacity = 1.0, emissiveIntensity = 0.28) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity,
+        roughness: 0.35,
+        transparent: opacity < 1.0,
+        opacity
+      });
+
+      const shaftGeo = new THREE.CylinderGeometry(radius, radius, 1, 16);
+      shaftGeo.translate(0, 0.5, 0);
+      const shaft = new THREE.Mesh(shaftGeo, mat);
+
+      const headGeo = new THREE.ConeGeometry(headRadius, headLength, 20);
+      headGeo.translate(0, -headLength * 0.5, 0);
+      const head = new THREE.Mesh(headGeo, mat);
+
+      group.add(shaft);
+      group.add(head);
+
+      group.userData = { shaft, head, headLength, mat };
+      return group;
+    }
+
+    function setArrowColor(arrowGroup, colorHex) {
+      arrowGroup.userData.mat.color.setHex(colorHex);
+      arrowGroup.userData.mat.emissive.setHex(colorHex);
+    }
+
+    function updateThickArrow(arrowGroup, originVec3, targetVec3) {
+      const dir = new THREE.Vector3().subVectors(targetVec3, originVec3);
+      const len = dir.length();
+      if (len < 1e-4) {
+        arrowGroup.visible = false;
+        return;
+      }
+      arrowGroup.visible = true;
+      arrowGroup.position.copy(originVec3);
+
+      const up = new THREE.Vector3(0, 1, 0);
+      const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+      arrowGroup.quaternion.copy(quat);
+
+      const { shaft, head, headLength } = arrowGroup.userData;
+      const effectiveHead = Math.min(headLength, len * 0.45);
+      const shaftLen = Math.max(0.001, len - effectiveHead);
+
+      shaft.scale.set(1, shaftLen, 1);
+      head.position.set(0, len, 0);
+      head.scale.set(1, effectiveHead / headLength, 1);
+    }
+
+    // Lighter Coordinate Basis Axes so active vectors stand out cleanly
+    const origin = new THREE.Vector3(0, 0, 0);
+    const axis1 = createThickArrow(0xf43f5e, 0.0085, 0.030, 0.095, 0.62, 0.14);
+    const axis2 = createThickArrow(0x10b981, 0.0085, 0.030, 0.095, 0.62, 0.14);
+    const axis3 = createThickArrow(0x38bdf8, 0.0085, 0.030, 0.095, 0.62, 0.14);
+    updateThickArrow(axis1, origin, sliceToThree(2.3, 0, 0));
+    updateThickArrow(axis2, origin, sliceToThree(0, 2.3, 0));
+    updateThickArrow(axis3, origin, sliceToThree(0, 0, 2.3));
+    scene.add(axis1, axis2, axis3);
+
+    // Negative axis faint dashed lines
+    function createDashedLine(p1, p2, color, opacity = 0.18) {
+      const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+      const mat = new THREE.LineDashedMaterial({ color, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity });
+      const line = new THREE.Line(geo, mat);
+      line.computeLineDistances();
+      return line;
+    }
+    const negLine1 = createDashedLine(origin, sliceToThree(-2.1, 0, 0), 0xf43f5e);
+    const negLine2 = createDashedLine(origin, sliceToThree(0, -2.1, 0), 0x10b981);
+    const negLine3 = createDashedLine(origin, sliceToThree(0, 0, -2.1), 0x38bdf8);
+    scene.add(negLine1, negLine2, negLine3);
+
+    // Dynamic Scene Vectors
+    const arrowAxisU = createThickArrow(0xa855f7, 0.018, 0.055, 0.15); // Unit Axis û (Purple)
+    const arrowP = createThickArrow(0xf59e0b, 0.026, 0.072, 0.19);     // Original p (Amber/Gold)
+    const arrowPPrime = createThickArrow(0x4ade80, 0.028, 0.075, 0.20);// Rotated p' (Emerald Green)
+    const arrowQ = createThickArrow(0x2dd4bf, 0.022, 0.065, 0.17);     // Im(q) or Proj(q) (Teal/Cyan)
+    const arrowQConj = createThickArrow(0xf43f5e, 0.022, 0.065, 0.17); // Im(q*) or Proj(q*) (Magenta/Rose)
+
+    // Ghost Vectors for Two-Step / Intermediate Products
+    const arrowGhostQP = createThickArrow(0x818cf8, 0.016, 0.05, 0.14);  // q*p (Indigo)
+    const arrowGhostPQC = createThickArrow(0xe879f9, 0.016, 0.05, 0.14); // p*q* (Fuchsia)
+
+    scene.add(arrowAxisU, arrowP, arrowPPrime, arrowQ, arrowQConj, arrowGhostQP, arrowGhostPQC);
+
+    // Infinite Rotation Axis Line (Purple subtle beam)
+    const rotAxisLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 3, 0)]);
+    const rotAxisLineMat = new THREE.LineDashedMaterial({ color: 0xa855f7, dashSize: 0.1, gapSize: 0.07, transparent: true, opacity: 0.55 });
+    const rotAxisLine = new THREE.Line(rotAxisLineGeo, rotAxisLineMat);
+    scene.add(rotAxisLine);
+
+    // Projection line from P to Rotation Axis (shows plane of rotation perpendicular to û)
+    const projLinePGeo = new THREE.BufferGeometry().setFromPoints([origin, origin]);
+    const projLinePMat = new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 0.06, gapSize: 0.05, transparent: true, opacity: 0.5 });
+    const projLineP = new THREE.Line(projLinePGeo, projLinePMat);
+
+    const projLinePPrimeGeo = new THREE.BufferGeometry().setFromPoints([origin, origin]);
+    const projLinePPrimeMat = new THREE.LineDashedMaterial({ color: 0x4ade80, dashSize: 0.06, gapSize: 0.05, transparent: true, opacity: 0.6 });
+    const projLinePPrime = new THREE.Line(projLinePPrimeGeo, projLinePPrimeMat);
+    scene.add(projLineP, projLinePPrime);
+
+    // Rotation Arc & Translucent Swept Cone Sector (3Blue1Brown 5:06 visual)
+    const arcGroup = new THREE.Group();
+    const arcLineGeo = new THREE.BufferGeometry();
+    const arcLineMat = new THREE.LineBasicMaterial({ color: 0x58c4dd, linewidth: 2 });
+    const arcLine = new THREE.Line(arcLineGeo, arcLineMat);
+    arcGroup.add(arcLine);
+
+    const sectorGeo = new THREE.BufferGeometry();
+    const sectorMat = new THREE.MeshBasicMaterial({
+      color: 0x58c4dd,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const sectorMesh = new THREE.Mesh(sectorGeo, sectorMat);
+    arcGroup.add(sectorMesh);
+    scene.add(arcGroup);
+
+    // =========================================================================
+    // 5. FLOATING 3D HTML LABELS
+    // =========================================================================
+    const labelSpecs = [
+      { id: 'lbl-a1', text: '+i (x)', color: '#fb7185', pos: sliceToThree(2.45, 0, 0) },
+      { id: 'lbl-a2', text: '+j (y)', color: '#34d399', pos: sliceToThree(0, 2.45, 0) },
+      { id: 'lbl-a3', text: '+k (z)', color: '#38bdf8', pos: sliceToThree(0, 0, 2.45) },
+      { id: 'lbl-u', text: 'û (Axis)', color: '#c084fc', pos: new THREE.Vector3() },
+      { id: 'lbl-p', text: 'p', color: '#fbbf24', pos: new THREE.Vector3() },
+      { id: 'lbl-pprime', text: "p' = qpq⁻¹", color: '#4ade80', pos: new THREE.Vector3() },
+      { id: 'lbl-q', text: 'Im(q) = sin(θ/2)û', color: '#2dd4bf', pos: new THREE.Vector3() },
+      { id: 'lbl-qc', text: 'Im(q*) = −sin(θ/2)û', color: '#fb7185', pos: new THREE.Vector3() },
+      { id: 'lbl-qp', text: 'Im(q·p)', color: '#818cf8', pos: new THREE.Vector3() }
+    ];
+
+    const labelElements = {};
+    labelSpecs.forEach(spec => {
+      const el = document.createElement('div');
+      el.className = 'badge-3d label-3d';
+      el.style.color = spec.color;
+      el.style.borderColor = spec.color + '55';
+      el.textContent = spec.text;
+      labelsLayer.appendChild(el);
+      labelElements[spec.id] = { el, spec };
+    });
+
+    function styleAxisLabel(id, text, color) {
+      const item = labelElements[id];
+      item.spec.text = text;
+      item.el.textContent = text;
+      item.el.style.color = color;
+      item.el.style.borderColor = color + '55';
+    }
+
+    function updateBasisSliceVisuals() {
+      const s = state.basisSlice;
+      const isRealSlice = s !== 'ijk';
+      wZeroPlaneGroup.visible = isRealSlice;
+
+      const sliceConfigs = {
+        ijk: {
+          a1: ['+i (x)', 0xf43f5e, '#fb7185'],
+          a2: ['+j (y)', 0x10b981, '#34d399'],
+          a3: ['+k (z)', 0x38bdf8, '#38bdf8'],
+          note: 'Standard 3D Imaginary Space Span(i, j, k) — Real scalar w is collapsed.'
+        },
+        wij: {
+          a1: ['+w (Real)', 0xfbbf24, '#fcd34d'],
+          a2: ['+i (x)', 0xf43f5e, '#fb7185'],
+          a3: ['+j (y)', 0x10b981, '#34d399'],
+          note: '4D Slice Span(w, i, j) — k is collapsed; gold plane marks w = 0 pure-imaginary space.'
+        },
+        wik: {
+          a1: ['+w (Real)', 0xfbbf24, '#fcd34d'],
+          a2: ['+i (x)', 0xf43f5e, '#fb7185'],
+          a3: ['+k (z)', 0x38bdf8, '#38bdf8'],
+          note: '4D Slice Span(w, i, k) — j is collapsed; gold plane marks w = 0 pure-imaginary space.'
+        },
+        wjk: {
+          a1: ['+w (Real)', 0xfbbf24, '#fcd34d'],
+          a2: ['+j (y)', 0x10b981, '#34d399'],
+          a3: ['+k (z)', 0x38bdf8, '#38bdf8'],
+          note: '4D Slice Span(w, j, k) — i is collapsed; gold plane marks w = 0 pure-imaginary space.'
+        }
+      };
+
+      const cfg = sliceConfigs[s];
+      setArrowColor(axis1, cfg.a1[1]);
+      negLine1.material.color.setHex(cfg.a1[1]);
+      styleAxisLabel('lbl-a1', cfg.a1[0], cfg.a1[2]);
+
+      setArrowColor(axis2, cfg.a2[1]);
+      negLine2.material.color.setHex(cfg.a2[1]);
+      styleAxisLabel('lbl-a2', cfg.a2[0], cfg.a2[2]);
+
+      setArrowColor(axis3, cfg.a3[1]);
+      negLine3.material.color.setHex(cfg.a3[1]);
+      styleAxisLabel('lbl-a3', cfg.a3[0], cfg.a3[2]);
+
+      document.getElementById('slice-status-note').textContent = cfg.note;
+
+      // Update Toggle & Top Legend text depending on whether w is visible
+      const qToggleLbl = document.getElementById('toggle-quats-label');
+      const legQ = document.getElementById('legend-q-pill');
+      const legQc = document.getElementById('legend-qc-pill');
+      if (isRealSlice) {
+        qToggleLbl.textContent = 'Proj(q) & Proj(q*)';
+        legQ.innerHTML = '<span class="w-2 h-2 rounded-full bg-teal-400"></span> Proj(q) [with w=cos(θ/2)]';
+        legQc.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Proj(q*) [with w=cos(θ/2)]';
+      } else {
+        qToggleLbl.textContent = 'Im(q) & Im(q*)';
+        legQ.innerHTML = '<span class="w-2 h-2 rounded-full bg-teal-400"></span> Im(q) = sin(θ/2)û';
+        legQc.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Im(q*) = −sin(θ/2)û';
+      }
+    }
+
+    function updateProjectedLabels() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+
+      Object.values(labelElements).forEach(({ el, spec }) => {
+        if (!state.showLabels || spec.hidden) {
+          el.style.opacity = '0';
+          return;
+        }
+        const projected = spec.pos.clone().project(camera);
+        if (projected.z > 1) {
+          el.style.opacity = '0';
+          return;
+        }
+        const x = (projected.x * 0.5 + 0.5) * w;
+        const y = (-projected.y * 0.5 + 0.5) * h;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.opacity = '1';
+      });
+    }
+
+    // =========================================================================
+    // 6. UPDATE SCENE & MATHEMATICAL PANELS
+    // =========================================================================
+    function fmt(n) {
+      const val = Math.abs(n) < 1e-4 ? 0 : n;
+      return val.toFixed(3);
+    }
+
+    function fmtSigned(n) {
+      const val = Math.abs(n) < 1e-4 ? 0 : n;
+      return (val >= 0 ? '+ ' : '− ') + Math.abs(val).toFixed(3);
+    }
+
+    function updateAll() {
+      // 1. Normalize axis u -> û
+      let uLen = Math.hypot(state.ux, state.uy, state.uz);
+      let ux = state.ux, uy = state.uy, uz = state.uz;
+      if (uLen < 1e-6) {
+        ux = 0; uy = 0; uz = 1; uLen = 1;
+      } else {
+        ux /= uLen; uy /= uLen; uz /= uLen;
+      }
+      document.getElementById('unit-axis-readout').textContent = `(${fmt(ux)}, ${fmt(uy)}, ${fmt(uz)})`;
+
+      // 2. Target Angle vs Animated Angle
+      const targetThetaRad = (state.thetaDeg * Math.PI) / 180;
+      document.getElementById('angle-rad-readout').textContent = `${fmt(targetThetaRad)} rad`;
+      document.getElementById('half-angle-deg').textContent = `${(state.thetaDeg * 0.5).toFixed(1)}°`;
+      document.getElementById('cos-half').textContent = fmt(Math.cos(targetThetaRad * 0.5));
+      document.getElementById('sin-half').textContent = fmt(Math.sin(targetThetaRad * 0.5));
+
+      // Determine active angle based on timeline scrubber t and mode
+      let activeThetaRad = targetThetaRad * state.animT;
+      let statusText = '';
+      let scalarBanner = 'Scalar w-component of result: 0.000 (Pure 3D Vector)';
+
+      const pQuat = new Quat(0, state.px, state.py, state.pz);
+
+      // Full target q and intermediate products
+      const qTarget = Quat.fromAxisAngle(ux, uy, uz, targetThetaRad);
+      const qpTarget = qTarget.multiply(pQuat);
+      const pqcTarget = pQuat.multiply(qTarget.conjugate());
+
+      // Active animated quaternion
+      let qActive, pCurrent, qpActive;
+
+      if (state.animMode === 'continuous') {
+        qActive = Quat.fromAxisAngle(ux, uy, uz, activeThetaRad);
+        pCurrent = qActive.sandwich(pQuat);
+        qpActive = qActive.multiply(pQuat);
+        const curDeg = (state.thetaDeg * state.animT).toFixed(1);
+        statusText = `Continuous Sandwich: θ(t) = ${curDeg}° | p(t) = q(t) p q(t)⁻¹`;
+        document.getElementById('q-time-badge').textContent = state.animT < 0.999 ? `at θ(t)=${curDeg}°` : `at θ=${state.thetaDeg}°`;
+      } else {
+        // Two-Step Half-Angle Breakdown:
+        // t in [0, 0.5]: Left multiplication interpolates from p to q*p (first θ/2 rotation + 4D w-leakage)
+        // t in [0.5, 1.0]: Right multiplication by q^-1 completes second θ/2 rotation and cancels w-leakage back to p'
+        qActive = qTarget;
+        document.getElementById('q-time-badge').textContent = `target θ=${state.thetaDeg}°`;
+
+        if (state.animT <= 0.5) {
+          const s = state.animT * 2; // 0 -> 1
+          const partialLeftQ = Quat.fromAxisAngle(ux, uy, uz, targetThetaRad * s);
+          const halfProd = partialLeftQ.multiply(pQuat);
+          pCurrent = halfProd;
+          qpActive = halfProd;
+          statusText = `Step 1/2 (Left Mult q·p): Applying first half-angle (${(state.thetaDeg * 0.5 * s).toFixed(1)}°) + 4D scalar tilt`;
+          scalarBanner = `4D Scalar w-leakage: w = ${fmt(halfProd.w)} (Leaves 3D hyperplane!)`;
+        } else {
+          const s = (state.animT - 0.5) * 2; // 0 -> 1
+          const pFinal = qTarget.sandwich(pQuat);
+          qpActive = qpTarget;
+          const curW = qpTarget.w * (1 - s);
+          const curX = qpTarget.x * (1 - s) + pFinal.x * s;
+          const curY = qpTarget.y * (1 - s) + pFinal.y * s;
+          const curZ = qpTarget.z * (1 - s) + pFinal.z * s;
+          pCurrent = new Quat(curW, curX, curY, curZ);
+          statusText = `Step 2/2 (Right Mult ·q⁻¹): Adding second half-angle (${(state.thetaDeg * 0.5 * s).toFixed(1)}°) & canceling 4D w-leakage`;
+          scalarBanner = `4D Scalar w-leakage: w = ${fmt(curW)} → Canceling back to 0.000!`;
+        }
+      }
+
+      document.getElementById('anim-step-desc').textContent = statusText;
+      document.getElementById('anim-scalar-leak').textContent = scalarBanner;
+
+      const qConj = qActive.conjugate();
+
+      // 3. Update Right-Hand Mathematical Panels
+      document.getElementById('q-norm').textContent = fmt(qActive.norm());
+      document.getElementById('q-w').textContent = fmt(qActive.w);
+      document.getElementById('q-x').textContent = fmt(qActive.x);
+      document.getElementById('q-y').textContent = fmt(qActive.y);
+      document.getElementById('q-z').textContent = fmt(qActive.z);
+      document.getElementById('q-alg').textContent = `${fmt(qActive.w)} ${fmtSigned(qActive.x)}i ${fmtSigned(qActive.y)}j ${fmtSigned(qActive.z)}k`;
+
+      document.getElementById('qc-w').textContent = fmt(qConj.w);
+      document.getElementById('qc-x').textContent = fmt(qConj.x);
+      document.getElementById('qc-y').textContent = fmt(qConj.y);
+      document.getElementById('qc-z').textContent = fmt(qConj.z);
+      document.getElementById('qc-alg').textContent = `${fmt(qConj.w)} ${fmtSigned(qConj.x)}i ${fmtSigned(qConj.y)}j ${fmtSigned(qConj.z)}k`;
+
+      document.getElementById('p-norm').textContent = fmt(pQuat.norm());
+      document.getElementById('p-alg').textContent = `0.000 ${fmtSigned(pQuat.x)}i ${fmtSigned(pQuat.y)}j ${fmtSigned(pQuat.z)}k`;
+
+      document.getElementById('pprime-norm').textContent = fmt(pCurrent.norm());
+      document.getElementById('pprime-alg').textContent = `0.000 ${fmtSigned(pCurrent.x)}i ${fmtSigned(pCurrent.y)}j ${fmtSigned(pCurrent.z)}k`;
+
+      document.getElementById('qp-alg').textContent = `w = ${fmt(qpTarget.w)} | ${fmt(qpTarget.x)}i ${fmtSigned(qpTarget.y)}j ${fmtSigned(qpTarget.z)}k`;
+      document.getElementById('pqc-alg').textContent = `w = ${fmt(pqcTarget.w)} | ${fmt(pqcTarget.x)}i ${fmtSigned(pqcTarget.y)}j ${fmtSigned(pqcTarget.z)}k`;
+
+      // 4. Update 3D Scene Objects
+      const isRealSlice = state.basisSlice !== 'ijk';
+      sphereGroup.visible = state.showSphere;
+      arcGroup.visible = state.showArc && !isRealSlice;
+
+      // Unit Rotation Axis û (pure imaginary quaternion (0, ux, uy, uz))
+      const uQuat = new Quat(0, ux, uy, uz);
+      const uVec3 = quatToSliceVec3(uQuat);
+      updateThickArrow(arrowAxisU, origin, uVec3);
+      rotAxisLineGeo.setFromPoints([uVec3.clone().multiplyScalar(-2.8), uVec3.clone().multiplyScalar(2.8)]);
+      rotAxisLine.computeLineDistances();
+
+      // Original P and Current Rotated P' (preserves full 4D w during Two-Step in real slices!)
+      const pVec3 = quatToSliceVec3(pQuat);
+      const pPrimeVec3 = quatToSliceVec3(pCurrent);
+      updateThickArrow(arrowP, origin, pVec3);
+      updateThickArrow(arrowPPrime, origin, pPrimeVec3);
+
+      // Projected q and q* = q^-1 in active 3D slice
+      // In (i,j,k), this is strictly Im(q) = sin(θ/2)û; in (w, *, *), it includes w = cos(θ/2)!
+      const qVec3 = quatToSliceVec3(qActive);
+      const qcVec3 = quatToSliceVec3(qConj);
+
+      if (state.showQuats) {
+        updateThickArrow(arrowQ, origin, qVec3);
+        updateThickArrow(arrowQConj, origin, qcVec3);
+      } else {
+        arrowQ.visible = false;
+        arrowQConj.visible = false;
+      }
+
+      // Intermediate Step Ghosts (q*p and p*q*)
+      const qpVec3 = quatToSliceVec3(qpActive);
+      const pqcVec3 = quatToSliceVec3(pqcTarget);
+      if (state.showGhosts) {
+        updateThickArrow(arrowGhostQP, origin, qpVec3);
+        updateThickArrow(arrowGhostPQC, origin, pqcVec3);
+      } else {
+        arrowGhostQP.visible = false;
+        arrowGhostPQC.visible = false;
+      }
+
+      // Perpendicular projections onto rotation axis û (shown in standard 3D imaginary space)
+      const dotP = pVec3.dot(uVec3);
+      const centerOnAxis = uVec3.clone().multiplyScalar(dotP);
+      projLineP.visible = !isRealSlice;
+      projLinePPrime.visible = !isRealSlice;
+      if (!isRealSlice) {
+        projLinePGeo.setFromPoints([centerOnAxis, pVec3]);
+        projLineP.computeLineDistances();
+
+        const dotPPrime = pPrimeVec3.dot(uVec3);
+        const centerOnAxisPrime = uVec3.clone().multiplyScalar(dotPPrime);
+        projLinePPrimeGeo.setFromPoints([centerOnAxisPrime, pPrimeVec3]);
+        projLinePPrime.computeLineDistances();
+
+        // Build Circular Swept Arc & Cone Sector around û from P to P(t)
+        buildRotationArcAndSector(uVec3, pVec3, centerOnAxis, activeThetaRad);
+      }
+
+      // Update 3D Badge Positions & Explicit Labels
+      labelElements['lbl-u'].spec.hidden = uVec3.length() < 0.05;
+      labelElements['lbl-u'].spec.pos.copy(uVec3).multiplyScalar(1.14);
+      labelElements['lbl-p'].spec.pos.copy(pVec3).add(new THREE.Vector3(0, 0.14, 0));
+      labelElements['lbl-pprime'].spec.pos.copy(pPrimeVec3).add(new THREE.Vector3(0, 0.16, 0));
+
+      labelElements['lbl-q'].spec.hidden = !state.showQuats || qVec3.length() < 0.08;
+      const qBadgeText = isRealSlice
+        ? `Proj(q) [w=${fmt(qActive.w)}]`
+        : `Im(q) = sin(θ/2)û [w=${fmt(qActive.w)}]`;
+      labelElements['lbl-q'].spec.text = qBadgeText;
+      labelElements['lbl-q'].el.textContent = qBadgeText;
+      labelElements['lbl-q'].spec.pos.copy(qVec3).add(new THREE.Vector3(0.12, 0.1, 0));
+
+      labelElements['lbl-qc'].spec.hidden = !state.showQuats || qcVec3.length() < 0.08;
+      const qcBadgeText = isRealSlice
+        ? `Proj(q*) [w=${fmt(qConj.w)}]`
+        : `Im(q*) = −sin(θ/2)û [w=${fmt(qConj.w)}]`;
+      labelElements['lbl-qc'].spec.text = qcBadgeText;
+      labelElements['lbl-qc'].el.textContent = qcBadgeText;
+      labelElements['lbl-qc'].spec.pos.copy(qcVec3).add(new THREE.Vector3(0.12, -0.1, 0));
+
+      labelElements['lbl-qp'].spec.hidden = !state.showGhosts;
+      const qpBadgeText = isRealSlice
+        ? `Proj(q·p) [w=${fmt(qpActive.w)}]`
+        : `Im(q·p) [w=${fmt(qpActive.w)}]`;
+      labelElements['lbl-qp'].spec.text = qpBadgeText;
+      labelElements['lbl-qp'].el.textContent = qpBadgeText;
+      labelElements['lbl-qp'].spec.pos.copy(qpVec3).add(new THREE.Vector3(0, 0.12, 0));
+    }
+
+    function buildRotationArcAndSector(uAxis, pVec, centerOnAxis, sweepAngleRad) {
+      const radialVec = new THREE.Vector3().subVectors(pVec, centerOnAxis);
+      const radius = radialVec.length();
+
+      if (radius < 1e-4 || Math.abs(sweepAngleRad) < 1e-4) {
+        arcLineGeo.setFromPoints([]);
+        sectorGeo.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+        return;
+      }
+
+      const steps = Math.max(12, Math.ceil(Math.abs(sweepAngleRad) / 0.06));
+      const arcPoints = [];
+      const sectorPositions = [];
+
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * sweepAngleRad;
+        const rotatedRadial = radialVec.clone().applyAxisAngle(uAxis, a);
+        const pt = centerOnAxis.clone().add(rotatedRadial);
+        arcPoints.push(pt);
+
+        if (i < steps) {
+          const aNext = ((i + 1) / steps) * sweepAngleRad;
+          const ptNext = centerOnAxis.clone().add(radialVec.clone().applyAxisAngle(uAxis, aNext));
+          // Triangle from rotation center (or origin for cone) to arc segment
+          sectorPositions.push(
+            centerOnAxis.x, centerOnAxis.y, centerOnAxis.z,
+            pt.x, pt.y, pt.z,
+            ptNext.x, ptNext.y, ptNext.z
+          );
+        }
+      }
+
+      arcLineGeo.setFromPoints(arcPoints);
+      sectorGeo.setAttribute('position', new THREE.Float32BufferAttribute(sectorPositions, 3));
+      sectorGeo.computeVertexNormals();
+    }
+
+    // =========================================================================
+    // 7. UI EVENT BINDINGS & CONTROLS
+    // =========================================================================
+    function bindSliderAndNum(sliderId, numId, stateKey) {
+      const slider = document.getElementById(sliderId);
+      const num = document.getElementById(numId);
+
+      slider.addEventListener('input', () => {
+        const val = parseFloat(slider.value);
+        state[stateKey] = val;
+        num.value = val;
+        updateAll();
+      });
+
+      num.addEventListener('input', () => {
+        let val = parseFloat(num.value);
+        if (isNaN(val)) return;
+        state[stateKey] = val;
+        slider.value = Math.max(parseFloat(slider.min), Math.min(parseFloat(slider.max), val));
+        updateAll();
+      });
+    }
+
+    bindSliderAndNum('px-slider', 'px-num', 'px');
+    bindSliderAndNum('py-slider', 'py-num', 'py');
+    bindSliderAndNum('pz-slider', 'pz-num', 'pz');
+
+    bindSliderAndNum('ux-slider', 'ux-num', 'ux');
+    bindSliderAndNum('uy-slider', 'uy-num', 'uy');
+    bindSliderAndNum('uz-slider', 'uz-num', 'uz');
+
+    bindSliderAndNum('theta-slider', 'theta-num', 'thetaDeg');
+
+    function syncInputsFromState() {
+      ['px', 'py', 'pz', 'ux', 'uy', 'uz'].forEach(k => {
+        document.getElementById(`${k}-slider`).value = state[k];
+        document.getElementById(`${k}-num`).value = state[k];
+      });
+      document.getElementById('theta-slider').value = state.thetaDeg;
+      document.getElementById('theta-num').value = state.thetaDeg;
+      document.getElementById('timeline-slider').value = state.animT;
+      document.getElementById('timeline-val').textContent = state.animT.toFixed(2);
+    }
+
+    function normalizeAxisInputs() {
+      const len = Math.hypot(state.ux, state.uy, state.uz);
+      if (len < 1e-6) return;
+      state.ux = parseFloat((state.ux / len).toFixed(3));
+      state.uy = parseFloat((state.uy / len).toFixed(3));
+      state.uz = parseFloat((state.uz / len).toFixed(3));
+      syncInputsFromState();
+      updateAll();
+    }
+
+    function applyPreset(name) {
+      if (name === '3b1b') {
+        Object.assign(state, { px: 1.5, py: 0.5, pz: 1.0, ux: 1.0, uy: 1.0, uz: 1.0, thetaDeg: 120, animT: 1.0 });
+      } else if (name === 'z90') {
+        Object.assign(state, { px: 1.6, py: 0.2, pz: 0.8, ux: 0.0, uy: 0.0, uz: 1.0, thetaDeg: 90, animT: 1.0 });
+      } else if (name === 'x180') {
+        Object.assign(state, { px: 0.5, py: 1.4, pz: 0.9, ux: 1.0, uy: 0.0, uz: 0.0, thetaDeg: 180, animT: 1.0 });
+      } else if (name === 'customTilt') {
+        Object.assign(state, { px: 1.2, py: -1.1, pz: 0.9, ux: 0.5, uy: -0.8, uz: 1.2, thetaDeg: 240, animT: 1.0 });
+      }
+      syncInputsFromState();
+      updateAll();
+    }
+
+    // Visibility Checkboxes
+    document.getElementById('toggle-sphere').addEventListener('change', e => { state.showSphere = e.target.checked; updateAll(); });
+    document.getElementById('toggle-arc').addEventListener('change', e => { state.showArc = e.target.checked; updateAll(); });
+    document.getElementById('toggle-quats').addEventListener('change', e => { state.showQuats = e.target.checked; updateAll(); });
+    document.getElementById('toggle-labels').addEventListener('change', e => { state.showLabels = e.target.checked; updateAll(); });
+    document.getElementById('toggle-ghosts').addEventListener('change', e => { state.showGhosts = e.target.checked; updateAll(); });
+
+    // Timeline Scrubber
+    const timelineSlider = document.getElementById('timeline-slider');
+    timelineSlider.addEventListener('input', () => {
+      state.isPlaying = false;
+      updatePlayButtonUI();
+      state.animT = parseFloat(timelineSlider.value);
+      document.getElementById('timeline-val').textContent = state.animT.toFixed(2);
+      updateAll();
+    });
+
+    function togglePlay() {
+      if (!state.isPlaying && state.animT >= 0.999) {
+        state.animT = 0;
+      }
+      state.isPlaying = !state.isPlaying;
+      updatePlayButtonUI();
+    }
+
+    function resetAnimation() {
+      state.isPlaying = false;
+      state.animT = 0;
+      timelineSlider.value = 0;
+      document.getElementById('timeline-val').textContent = '0.00';
+      updatePlayButtonUI();
+      updateAll();
+    }
+
+    function updatePlayButtonUI() {
+      document.getElementById('play-icon').textContent = state.isPlaying ? '⏸' : '▶';
+      document.getElementById('play-text').textContent = state.isPlaying ? 'Pause' : 'Animate';
+    }
+
+    function setAnimMode(mode) {
+      state.animMode = mode;
+      const btnCont = document.getElementById('mode-continuous');
+      const btnTwo = document.getElementById('mode-twostep');
+
+      if (mode === 'continuous') {
+        btnCont.className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-cyan-950 text-cyan-300 border border-cyan-700/60 transition';
+        btnTwo.className = 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      } else {
+        btnTwo.className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-950 text-indigo-300 border border-indigo-700/60 transition';
+        btnCont.className = 'px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      }
+      updateAll();
+    }
+
+    function setBasisSlice(slice) {
+      state.basisSlice = slice;
+      ['ijk', 'wij', 'wik', 'wjk'].forEach(key => {
+        const btn = document.getElementById(`slice-${key}`);
+        if (key === slice) {
+          btn.className = key === 'ijk'
+            ? 'px-2 py-1 rounded-lg text-[11px] font-math font-semibold bg-cyan-950 text-cyan-300 border border-cyan-700/60 transition'
+            : 'px-2 py-1 rounded-lg text-[11px] font-math font-semibold bg-amber-950/90 text-amber-300 border border-amber-600/70 transition';
+        } else {
+          btn.className = 'px-2 py-1 rounded-lg text-[11px] font-math font-semibold text-slate-400 hover:text-slate-200 transition';
+        }
+      });
+      updateBasisSliceVisuals();
+      updateAll();
+    }
+
+    function resetCamera() {
+      camera.position.set(3.8, 3.1, 4.2);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    // Responsive Resize Handler
+    function handleResize() {
+      if (!container) return;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    }
+    window.addEventListener('resize', handleResize);
+
+    // =========================================================================
+    // 8. MAIN ANIMATION LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      if (state.isPlaying) {
+        const speed = state.animMode === 'twostep' ? 0.28 : 0.42;
+        state.animT += dt * speed;
+        if (state.animT >= 1.0) {
+          state.animT = 1.0;
+          state.isPlaying = false;
+          updatePlayButtonUI();
+        }
+        timelineSlider.value = state.animT;
+        document.getElementById('timeline-val').textContent = state.animT.toFixed(2);
+        updateAll();
+      }
+
+      controls.update();
+      updateProjectedLabels();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      handleResize();
+      updateBasisSliceVisuals();
+      updateAll();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
